@@ -17,6 +17,6 @@ spring:
       ddl-auto: validate
 
 jwt:
-  secret: shopsphere-jwt-secret-key-change-this-before-production-2026
+  secret: ${JWT_SECRET}
   expiration: 900000
   refresh-expiration: 604800000

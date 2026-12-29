@@ -1,3 +1,4 @@
+
 package com.shopsphere.entity;
 
 import jakarta.persistence.*;
@@ -32,6 +33,7 @@ public class RefreshToken {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean revoked = false;
 }

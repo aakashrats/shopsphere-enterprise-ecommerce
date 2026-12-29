@@ -24,7 +24,6 @@ public class PaymentServiceImpl implements PaymentService {
         validatePositiveId(userId, "User ID");
         validatePositiveId(orderId, "Order ID");
 
-        // Lock the order to prevent concurrent payment initiation.
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .filter(existingOrder ->
                         existingOrder.getUser().getId().equals(userId))
@@ -38,7 +37,6 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
-        // Return an existing active or successful payment.
         Payment existingPayment = paymentRepository
                 .findAllByOrderIdOrderByCreatedAtDesc(orderId)
                 .stream()
@@ -52,7 +50,6 @@ public class PaymentServiceImpl implements PaymentService {
             return existingPayment;
         }
 
-        // Create a new attempt if no active or successful payment exists.
         Payment payment = new Payment();
         payment.setOrder(order);
         payment.setPaymentReference(
@@ -80,7 +77,32 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
-        Payment payment = findPaymentForUser(userId, paymentReference);
+        // Lock payment row to prevent concurrent processing.
+        Payment payment = paymentRepository
+                .findByPaymentReferenceForUpdate(paymentReference)
+                .filter(existingPayment ->
+                        existingPayment.getOrder().getUser().getId()
+                                .equals(userId))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Payment not found with reference: " + paymentReference
+                ));
+
+        // Make repeated requests idempotent.
+        if ("SUCCESS".equalsIgnoreCase(payment.getStatus())) {
+            if (success) {
+                return payment;
+            }
+
+            throw new IllegalArgumentException(
+                    "Successful payment cannot be changed to FAILED"
+            );
+        }
+
+        if ("FAILED".equalsIgnoreCase(payment.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Failed payment cannot be processed again. Initiate a new payment."
+            );
+        }
 
         if (!"PENDING".equalsIgnoreCase(payment.getStatus())) {
             throw new IllegalArgumentException(
@@ -88,13 +110,21 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
-        if (!"PLACED".equalsIgnoreCase(payment.getOrder().getStatus())) {
+        Order order = payment.getOrder();
+
+        if (!"PLACED".equalsIgnoreCase(order.getStatus())) {
             throw new IllegalArgumentException(
                     "Payment cannot be processed for a non-PLACED order"
             );
         }
 
-        payment.setStatus(success ? "SUCCESS" : "FAILED");
+        if (success) {
+            payment.setStatus("SUCCESS");
+            order.setStatus("CONFIRMED");
+            orderRepository.save(order);
+        } else {
+            payment.setStatus("FAILED");
+        }
 
         return paymentRepository.save(payment);
     }
@@ -136,4 +166,3 @@ public class PaymentServiceImpl implements PaymentService {
         }
     }
 }
-

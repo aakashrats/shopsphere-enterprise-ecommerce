@@ -17,7 +17,7 @@ import com.shopsphere.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import java.util.Comparator;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +44,7 @@ public class OrderServiceImpl implements OrderService {
                         "User not found with ID: " + userId
                 ));
 
-        Cart cart = cartRepository.findByUserId(userId)
+        Cart cart = cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Cart not found for user ID: " + userId
                 ));
@@ -66,7 +66,11 @@ public class OrderServiceImpl implements OrderService {
         BigDecimal totalAmount = BigDecimal.ZERO;
         List<OrderItem> orderItems = new ArrayList<>();
 
-        for (CartItem cartItem : cartItems) {
+        for (CartItem cartItem : cartItems.stream()
+                .sorted(Comparator.comparing(
+                        item -> item.getProduct().getId()
+                ))
+                .toList())  {
             Long productId = cartItem.getProduct().getId();
 
             Product product = productRepository.findByIdForUpdate(productId)
@@ -146,7 +150,7 @@ public class OrderServiceImpl implements OrderService {
         validatePositiveId(userId, "User ID");
         validatePositiveId(orderId, "Order ID");
 
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .filter(existingOrder ->
                         existingOrder.getUser().getId().equals(userId))
                 .orElseThrow(() -> new IllegalArgumentException(
@@ -162,7 +166,11 @@ public class OrderServiceImpl implements OrderService {
         List<OrderItem> orderItems =
                 orderItemRepository.findAllByOrderId(order.getId());
 
-        for (OrderItem orderItem : orderItems) {
+        for (OrderItem orderItem : orderItems.stream()
+                .sorted(Comparator.comparing(
+                        item -> item.getProduct().getId()
+                ))
+                .toList()) {
             Long productId = orderItem.getProduct().getId();
 
             Product product = productRepository.findByIdForUpdate(productId)

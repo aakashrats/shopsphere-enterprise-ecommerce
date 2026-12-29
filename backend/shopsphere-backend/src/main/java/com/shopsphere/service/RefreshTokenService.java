@@ -1,3 +1,4 @@
+
 package com.shopsphere.service;
 
 import com.shopsphere.entity.RefreshToken;
@@ -9,5 +10,9 @@ public interface RefreshTokenService {
 
     RefreshToken verifyRefreshToken(String token);
 
+    RefreshToken rotateRefreshToken(String token);
+
     void revokeRefreshToken(String token);
+
+    int revokeAllByUserId(Long userId);
 }

@@ -1,9 +1,11 @@
+
 package com.shopsphere.service.impl;
 
 import com.shopsphere.dto.request.LoginRequest;
 import com.shopsphere.dto.response.LoginResponse;
 import com.shopsphere.entity.RefreshToken;
 import com.shopsphere.entity.User;
+import com.shopsphere.exception.InvalidCredentialsException;
 import com.shopsphere.repository.UserRepository;
 import com.shopsphere.service.AuthService;
 import com.shopsphere.service.JwtService;
@@ -21,21 +23,26 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
 
-
     @Override
     public LoginResponse login(LoginRequest request) {
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Invalid email or password"));
+                .orElseThrow(InvalidCredentialsException::new);
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new RuntimeException("Invalid email or password");
+        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            throw new InvalidCredentialsException();
+        }
+
+        if (!passwordEncoder.matches(
+                request.getPassword(),
+                user.getPassword())) {
+            throw new InvalidCredentialsException();
         }
 
         String accessToken = jwtService.generateToken(user.getEmail());
 
         RefreshToken refreshToken =
-                 refreshTokenService.createRefreshToken(user);
+                refreshTokenService.createRefreshToken(user);
 
         return LoginResponse.builder()
                 .accessToken(accessToken)
@@ -44,20 +51,23 @@ public class AuthServiceImpl implements AuthService {
                 .build();
     }
 
+
     @Override
     public LoginResponse refreshAccessToken(String refreshToken) {
 
-        RefreshToken token = refreshTokenService.verifyRefreshToken(refreshToken);
+        RefreshToken newRefreshToken =
+                refreshTokenService.rotateRefreshToken(refreshToken);
 
         String accessToken =
-                jwtService.generateToken(token.getUser().getEmail());
+                jwtService.generateToken(newRefreshToken.getUser().getEmail());
 
         return LoginResponse.builder()
                 .accessToken(accessToken)
-                .refreshToken(token.getToken())
+                .refreshToken(newRefreshToken.getToken())
                 .tokenType("Bearer")
                 .build();
     }
+
 
     @Override
     public void logout(String refreshToken) {

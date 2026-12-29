@@ -30,13 +30,13 @@ public class CartServiceImpl implements CartService {
     public Cart getOrCreateCart(Long userId) {
         validateUserId(userId);
 
-        return cartRepository.findByUserId(userId)
-                .orElseGet(() -> {
-                    User user = userRepository.findById(userId)
-                            .orElseThrow(() -> new IllegalArgumentException(
-                                    "User not found with ID: " + userId
-                            ));
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "User not found with ID: " + userId
+                ));
 
+        return cartRepository.findByUserIdForUpdate(userId)
+                .orElseGet(() -> {
                     Cart cart = new Cart();
                     cart.setUser(user);
                     return cartRepository.save(cart);
@@ -46,7 +46,11 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional(readOnly = true)
     public List<CartItem> getCartItems(Long userId) {
-        Cart cart = findExistingCart(userId);
+        validateUserId(userId);
+        Cart cart = cartRepository.findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Cart not found for user ID: " + userId
+                ));
         return cartItemRepository.findAllByCartId(cart.getId());
     }
 
@@ -141,7 +145,7 @@ public class CartServiceImpl implements CartService {
     private Cart findExistingCart(Long userId) {
         validateUserId(userId);
 
-        return cartRepository.findByUserId(userId)
+        return cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Cart not found for user ID: " + userId
                 ));
